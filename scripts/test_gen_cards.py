@@ -19,8 +19,9 @@ from paper import punch
 TODAY = dt.date(2026, 9, 23)
 
 
-def fake_gql(repos, commits, pinned=()):
-    """A stand-in for gen_cards.gql answering the three queries collect() makes; repos come back 2 per page."""
+def fake_gql(repos, commits, pinned=(), org_repos=None):
+    """A stand-in for gen_cards.gql answering the queries collect() makes; repos come back 2 per page."""
+    org_repos = org_repos or {}
     days = [TODAY - dt.timedelta(days=370 - i) for i in range(371)]
     calendar = {"weeks": [{"contributionDays": [{"date": d.isoformat(), "contributionCount": i % 3}
                                                 for i, d in enumerate(days[w:w + 7], w)]}
@@ -31,6 +32,13 @@ def fake_gql(repos, commits, pinned=()):
             start = int(variables["after"] or 0)
             return {"user": {"repositories": {"totalCount": len(repos), "nodes": repos[start:start + 2],
                                               "pageInfo": {"hasNextPage": start + 2 < len(repos), "endCursor": str(start + 2)}}}}
+        if query is gen_cards.ORG_REPOS_QUERY:
+            nodes = org_repos.get(variables["org"])
+            if nodes is None:
+                return {"organization": None}
+            start = int(variables["after"] or 0)
+            return {"organization": {"repositories": {"totalCount": len(nodes), "nodes": nodes[start:start + 2],
+                                                      "pageInfo": {"hasNextPage": start + 2 < len(nodes), "endCursor": str(start + 2)}}}}
         if query is gen_cards.QUERY:
             return {"prs": {"issueCount": 3}, "issues": {"issueCount": 1}, "user": {"contributionsCollection": {
                 "commitContributionsByRepository": commits, "contributionCalendar": calendar},
@@ -88,6 +96,20 @@ class CardTests(unittest.TestCase):
         self.assertIn(">stars<", gen_cards.stats_panel("dark", d))
         self.assertNotIn(">stars<", gen_cards.stats_panel("dark", dict(d, stars=0)))   # a zero is left out
         self.render_all(d)
+
+    def test_own_orgs(self):
+        """Public repos from OWN_ORGS join both stats (repos/stars) and the contents list (skipping .github)."""
+        repos = [repo("tool", "personal", "2026-09-01", [("Rust", 5000, "#dea584")], 5)]
+        archive = [repo("mv-pipeline", "from archive", "2026-09-15", [("JavaScript", 4000, "#f1e05a")], 3, owner="shxiao-archive"),
+                   repo("video2score", "scores", "2026-09-10", [("Python", 3000, "#3572A5")], 2, owner="shxiao-archive"),
+                   repo(".github", "org profile", "2026-09-20", [], 0, owner="shxiao-archive")]
+        with mock.patch.object(gen_cards, "gql", fake_gql(repos, [], org_repos={"shxiao-archive": archive})):
+            d = gen_cards.collect()
+        self.assertEqual([r["name"] for r in d["own"]], ["mv-pipeline", "video2score", "tool"])
+        self.assertEqual((d["repos"], d["stars"]), (4, 10))
+        svg = gen_cards.toc_card("dark", d)
+        ET.fromstring(svg)
+        self.assertIn(">mv-pipeline<", svg)
 
     def test_pinned(self):
         """Pinned repositories fill the bookcase in pinned order, someone else's included, private ones left out."""

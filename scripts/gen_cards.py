@@ -52,6 +52,7 @@ PREFACE = [                      # (icon, text): icons are "cap", "books" or "bl
     ("blossom", "She is Amano Tooko.\nAs you can see, a literary girl."),
 ]
 PREFACE_NAMES = ["BYR Docs", "Amano Tooko"]   # inked in the accent colour
+OWN_ORGS = ["shxiao-archive"]   # personal organisations whose public repositories count as my own
 # --------------------------------------------------------------------------------------------------
 
 STATS_IMG, WORKS_IMG = art("stats"), art("works")
@@ -84,6 +85,22 @@ REPOS_QUERY = """
 query($login: String!, $after: String) {
   user(login: $login) {
     repositories(first: 100, after: $after, ownerAffiliations: OWNER, isFork: false, privacy: PUBLIC, orderBy: {field: STARGAZERS, direction: DESC}) {
+      totalCount
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        name description pushedAt stargazerCount forkCount owner { login }
+        languages(first: 10, orderBy: {field: SIZE, direction: DESC}) {
+          edges { size node { name color } }
+        }
+      }
+    }
+  }
+}
+"""
+ORG_REPOS_QUERY = """
+query($org: String!, $after: String) {
+  organization(login: $org) {
+    repositories(first: 100, after: $after, privacy: PUBLIC, orderBy: {field: STARGAZERS, direction: DESC}) {
       totalCount
       pageInfo { hasNextPage endCursor }
       nodes {
@@ -162,6 +179,20 @@ def all_repos():
         after = page["pageInfo"]["endCursor"]
 
 
+def org_repos(org):
+    """(total count, every public repository of a personal organisation), a page of 100 at a time."""
+    repos, after = [], None
+    while True:
+        data = gql(ORG_REPOS_QUERY, {"org": org, "after": after})["organization"]
+        if not data:
+            return 0, []
+        page = data["repositories"]
+        repos += page["nodes"]
+        if not page["pageInfo"]["hasNextPage"]:
+            return page["totalCount"], repos
+        after = page["pageInfo"]["endCursor"]
+
+
 def streaks(days, today):
     """All-time total plus current and longest streak as (length, first day, last day).
     Input is sorted by date. Missing dates break a streak.
@@ -202,8 +233,13 @@ def collect():
                       "issues": f"author:{LOGIN} is:issue is:public"})
     u = res["user"]
     repo_count, repos = all_repos()
-    # my own repositories, latest first; the profile repository itself is where the reader already is
-    own = sorted((r for r in repos if r["name"].lower() != LOGIN.lower()), key=lambda r: r["pushedAt"], reverse=True)
+    for org in OWN_ORGS:
+        n, extra = org_repos(org)
+        repo_count += n
+        repos += extra
+    # my own repositories, latest first; skip profile repositories
+    own = sorted((r for r in repos if r["name"].lower() != LOGIN.lower() and r["name"] != ".github" and r.get("pushedAt")),
+                 key=lambda r: r["pushedAt"], reverse=True)
     # chapter ii: the pinned repositories
     works = [volume(r) for r in u["pinnedItems"]["nodes"] if r and not r["isPrivate"]][:WORKS_MAX]
     cc = u["contributionsCollection"]
