@@ -149,23 +149,34 @@ def gql(query, variables, retries=2):
 YEARS_QUERY = "query($login: String!) { user(login: $login) { contributionsCollection { contributionYears } } }"
 
 
-def all_days(chunk_size=5):
-    """Every calendar day of every contribution year, as sorted (date, count) pairs."""
+def all_contributions(chunk_size=5):
+    """Every calendar day and total public commits across every contribution year."""
     years = gql(YEARS_QUERY, {"login": LOGIN})["user"]["contributionsCollection"]["contributionYears"]
     if not years:
-        return []
-    days = {}
+        return [], None
+    days, commits = {}, 0
     for i in range(0, len(years), chunk_size):
         chunk = years[i:i + chunk_size]
         fields = " ".join(
             f'y{y}: contributionsCollection(from: "{y}-01-01T00:00:00Z", to: "{y}-12-31T23:59:59Z") '
-            "{ contributionCalendar { weeks { contributionDays { date contributionCount } } } }" for y in chunk)
+            "{ contributionCalendar { weeks { contributionDays { date contributionCount } } } "
+            "commitContributionsByRepository(maxRepositories: 100) "
+            "{ repository { isPrivate } contributions { totalCount } } }" for y in chunk)
         u = gql("query($login: String!) { user(login: $login) { %s } }" % fields, {"login": LOGIN})["user"]
         for y in chunk:
-            for w in u[f"y{y}"]["contributionCalendar"]["weeks"]:
+            cc = u[f"y{y}"]
+            for w in cc["contributionCalendar"]["weeks"]:
                 for day in w["contributionDays"]:
                     days[day["date"]] = day["contributionCount"]
-    return sorted(days.items())
+            for r in cc.get("commitContributionsByRepository", ()):
+                if not r["repository"]["isPrivate"]:
+                    commits += r["contributions"]["totalCount"]
+    return sorted(days.items()), commits
+
+
+def all_days(chunk_size=5):
+    """Every calendar day of every contribution year, as sorted (date, count) pairs."""
+    return all_contributions(chunk_size)[0]
 
 
 def all_repos():
@@ -250,14 +261,14 @@ def collect():
                    key=lambda v: -v["commits"])
     days = [(d["date"], d["contributionCount"]) for w in cc["contributionCalendar"]["weeks"] for d in w["contributionDays"]]
     today = dt.date.fromisoformat(days[-1][0])   # the calendar ends on github's "today"
+    hist_days, hist_commits = all_contributions()
     return {
         "today": today,
-        "streak": streaks(all_days(), today),
+        "streak": streaks(hist_days, today),
         "stars": sum(r["stargazerCount"] for r in repos),
         "repos": repo_count,
-        # public commits over the calendar's 12 months; restrictedContributionsCount would add private PRs and
-        # reviews too, not just commits
-        "commits": sum(v["commits"] for v in shelf),
+        # public commits across all contribution years; falls back to the 12-month shelf when no years are returned
+        "commits": hist_commits if hist_commits is not None else sum(v["commits"] for v in shelf),
         "prs": res["prs"]["issueCount"],
         "issues": res["issues"]["issueCount"],
         "active_days": sum(1 for _, c in days if c > 0),
@@ -475,6 +486,13 @@ ICON = {
            '<path d="M-4,-2.1 V2.5 M4.6,2.5 V-0.8 Q4.6,-4.2 1.2,-4.2 H-0.6" fill="none" stroke-width="1.6"/>'),
     "issue": '<circle r="6" fill="none" stroke-width="1.8"/><circle r="1.7"/>',
     "repo": '<path d="M-5,-6.5 H5 V6.5 H-3.4 Q-5,6.5 -5,4.9 Z M-5,3.3 H5" fill="none" stroke-width="1.6"/>',
+    "contrib": ('<rect x="-6" y="-6" width="4.8" height="4.8" rx="1.2" fill="none" stroke-width="1.5"/>'
+                '<rect x="1.2" y="-6" width="4.8" height="4.8" rx="1.2"/>'
+                '<rect x="-6" y="1.2" width="4.8" height="4.8" rx="1.2"/>'
+                '<rect x="1.2" y="1.2" width="4.8" height="4.8" rx="1.2" fill="none" stroke-width="1.5"/>'),
+    "streak": ('<path d="M0,-6.8 C3.8,-3 5.2,-0.2 5.2,2.2 A5.2,5.2 0 0,1 -5.2,2.2 '
+               'C-5.2,0.2 -4,-1.8 -2.6,-3.2 C-2.5,-1.4 -1.6,-0.7 -1,-0.4 '
+               'C-1.4,-2.4 -1.2,-4.7 0,-6.8 Z" fill="none" stroke-width="1.6"/>'),
 }
 
 
@@ -582,11 +600,6 @@ def card_frame(p, w, h, gid):
             f'<rect x="0.75" y="0.75" width="{w-1.5}" height="{h-1.5}" rx="16" fill="url(#bg{gid})" stroke="{p["border"]}" stroke-width="1.5"/>')
 
 
-def date_span(a, b):
-    f = lambda d: f"{d.strftime('%b').lower()} {d.day}"
-    return f(a) if a == b else f"{f(a)} - {f(b)}"
-
-
 # the stats panel and the bookshelf stand one above the other in the profile and are lit by one window: its shafts
 # are drawn across the pair, so a single band runs on down over the seam between them rather than stopping at it
 STATS_H, SHELF_H = 480, 336
@@ -600,34 +613,31 @@ def stats_panel(theme, d):
     IW = 524                      # stats.jpg is 1048x960 -> 524x480
     ix = W - IW
     s = d["streak"]
-    cur_n, cur_a, cur_b = s["current"]
-    long_n, long_a, long_b = s["longest"]
-    since = f"since {s['first'].strftime('%b').lower()} {s['first'].year}" if s["first"] else "no contributions yet"
+    long_n = s["longest"][0]
     big = [
-        (fmt(s["total"]), "total contributions", since, False),
-        (fmt(cur_n), "current streak", date_span(cur_a, cur_b) if cur_n else "start one today", True),
-        (fmt(long_n), "longest streak", date_span(long_a, long_b) if long_n else "-", False),
+        (fmt(d["commits"]), "commits", False),
+        (fmt(d["prs"]), "pull requests", True),
+        (fmt(d["stars"]), "stars", False),
     ]
     body = []
-    for i, (val, label, sub, hot) in enumerate(big):
+    for i, (val, label, hot) in enumerate(big):
         x = 56 + i * 210
         fill = "url(#pgrad)" if hot else p["value"]
         if hot:   # a glow behind the number: lighter than the page on either theme, or it reads as a shadow
             glow = p["accent"] if theme == "dark" else p["blobA"]
-            body.append(f'<text x="{x}" y="172" class="t" font-size="56" letter-spacing="-1" fill="{glow}" opacity=".5" filter="url(#pglow)">{val}</text>')
-        body.append(f'<text x="{x}" y="172" class="t" font-size="56" letter-spacing="-1" fill="{fill}">{val}</text>')
-        body.append(f'<text x="{x}" y="204" class="m" font-size="{SMALL + 1}" fill="{p["label"]}">{label}</text>')
-        body.append(f'<text x="{x}" y="226" class="m" font-size="{SMALL}" fill="{p["muted"]}">{sub}</text>')
+            body.append(f'<text x="{x}" y="182" class="t" font-size="56" letter-spacing="-1" fill="{glow}" opacity=".5" filter="url(#pglow)">{val}</text>')
+        body.append(f'<text x="{x}" y="182" class="t" font-size="56" letter-spacing="-1" fill="{fill}">{val}</text>')
+        body.append(f'<text x="{x}" y="214" class="m" font-size="{SMALL + 1}" fill="{p["label"]}">{label}</text>')
     # pline is laid out in user space: a gradient sized to a horizontal line's zero-height box isn't painted
-    body.append('<line x1="56" y1="262" x2="636" y2="262" stroke="url(#pline)" stroke-width="1.2"/>')
-    rows = [("star", "stars", d["stars"]), ("commit", "commits · 1y", d["commits"]),
-            ("pr", "pull requests", d["prs"]), ("issue", "issues", d["issues"]), ("repo", "repos", d["repos"])]
+    body.append('<line x1="56" y1="252" x2="636" y2="252" stroke="url(#pline)" stroke-width="1.2"/>')
+    rows = [("contrib", "contributions", s["total"]), ("repo", "repos", d["repos"]),
+            ("issue", "issues", d["issues"]), ("streak", "longest streak", long_n)]
     rows = [r for r in rows if r[2]]   # a bare 0 says nothing: the others close up over it
     for i, (ic, label, val) in enumerate(rows):
-        x = 56 + i * 136
-        body.append(f'<g transform="translate({x+7} 300)" fill="{p["accent"]}" stroke="{p["accent"]}" stroke-linecap="round" stroke-linejoin="round">{ICON[ic]}</g>')
-        body.append(f'<text x="{x}" y="346" class="t" font-size="28" fill="{p["value"]}">{fmt(val)}</text>')
-        body.append(f'<text x="{x}" y="370" class="m" font-size="{SMALL}" fill="{p["label"]}">{label}</text>')
+        x = 56 + i * 150
+        body.append(f'<g transform="translate({x+7} 298)" fill="{p["accent"]}" stroke="{p["accent"]}" stroke-linecap="round" stroke-linejoin="round">{ICON[ic]}</g>')
+        body.append(f'<text x="{x}" y="344" class="t" font-size="28" fill="{p["value"]}">{fmt(val)}</text>')
+        body.append(f'<text x="{x}" y="368" class="m" font-size="{SMALL}" fill="{p["label"]}">{label}</text>')
     frac = d["active_days"] / max(d["days_count"], 1)
     body.append(f'<text x="56" y="408" class="m" font-size="{SMALL + 1}" fill="{p["label"]}">{d["active_days"]} active days</text>'
                 f'<text x="636" y="408" class="m" font-size="{SMALL}" text-anchor="end" fill="{p["muted"]}">last 12 months</text>'

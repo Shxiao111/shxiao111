@@ -93,8 +93,16 @@ class CardTests(unittest.TestCase):
         self.assertEqual((d["prs"], d["issues"]), (3, 1))
         self.assertEqual([r["name"] for r in d["own"]][:2], ["tool", "x" * 80])
         self.assertEqual(d["works"], [])   # nothing pinned: an empty bookcase
-        self.assertIn(">stars<", gen_cards.stats_panel("dark", d))
-        self.assertNotIn(">stars<", gen_cards.stats_panel("dark", dict(d, stars=0)))   # a zero is left out
+        svg = gen_cards.stats_panel("dark", d)
+        for label in (">commits<", ">pull requests<", ">stars<", ">repos<", ">issues<"):
+            self.assertIn(label, svg)
+        self.assertNotIn(">commits · 1y<", svg)
+        self.assertNotIn(">since ", svg)
+        self.assertNotIn(">issues<", gen_cards.stats_panel("dark", dict(d, issues=0)))   # a zero is left out
+        full_streak = {"total": 42, "current": (3, TODAY, TODAY), "longest": (7, TODAY, TODAY), "first": TODAY}
+        svg_full = gen_cards.stats_panel("dark", dict(d, streak=full_streak))
+        for label in (">contributions<", ">repos<", ">issues<", ">longest streak<"):
+            self.assertIn(label, svg_full)
         self.render_all(d)
 
     def test_own_orgs(self):
@@ -304,12 +312,19 @@ class CardTests(unittest.TestCase):
             user = {}
             for y in [2024, 2025, 2026]:
                 if f"y{y}:" in query:
-                    user[f"y{y}"] = {"contributionCalendar": {"weeks": [{"contributionDays": [{"date": f"{y}-01-01", "contributionCount": 1}]}]}}
+                    user[f"y{y}"] = {
+                        "contributionCalendar": {"weeks": [{"contributionDays": [{"date": f"{y}-01-01", "contributionCount": 1}]}]},
+                        "commitContributionsByRepository": [
+                            {"repository": {"isPrivate": False}, "contributions": {"totalCount": 10}},
+                            {"repository": {"isPrivate": True}, "contributions": {"totalCount": 99}},
+                        ],
+                    }
             return {"user": user}
         with mock.patch.object(gen_cards, "gql", mock_gql):
-            days = gen_cards.all_days(chunk_size=2)
+            days, commits = gen_cards.all_contributions(chunk_size=2)
         self.assertEqual(len(queried), 2)
         self.assertEqual(len(days), 3)
+        self.assertEqual(commits, 30)
 
     def test_gql_retries(self):
         """A timeout while reading the answer, and github's own timeout (a 200 carrying errors), are each tried again."""
