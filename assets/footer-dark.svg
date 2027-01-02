@@ -5,7 +5,6 @@
 
 .over{font-family:'JetBrains Mono',monospace;font-weight:500;font-size:16px;letter-spacing:2.5px}
 .name{font-family:'Outfit',sans-serif;font-weight:800;font-size:92px;letter-spacing:-2px}
-.pill{font-family:'JetBrains Mono',monospace;font-weight:500;font-size:15px}
 .foot-en{font-family:'Caveat',cursive;font-weight:600;font-size:38px}
 .sig{font-family:'Caveat',cursive;font-weight:600;font-size:30px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}.mo{display:none}}]]></style>

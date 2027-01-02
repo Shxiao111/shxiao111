@@ -3,7 +3,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/hero-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="assets/hero-light.svg">
-  <img src="assets/hero-dark.svg" alt="shxiao111 — code, books, and quiet afternoons." width="100%">
+  <img src="assets/hero-dark.svg" alt="shxiao111 — music, books, and tipsy nights." width="100%">
 </picture>
 
 </div>
@@ -14,7 +14,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/shxiao111/shxiao111/output/toc-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/shxiao111/shxiao111/output/toc-light.svg">
-  <img src="https://raw.githubusercontent.com/shxiao111/shxiao111/output/toc-dark.svg" alt="Preface: a sophomore in Computer Science and Technology, a member of BYR Docs. She is Amano Tooko. As you can see, a literary girl. Contents: my repositories." width="100%">
+  <img src="https://raw.githubusercontent.com/shxiao111/shxiao111/output/toc-dark.svg" alt="Preface: a sophomore in Computer Science and Technology, a lover of music, spirits, and stargazing. She is Amano Tooko. As you can see, a literary girl. Contents: my repositories." width="100%">
 </picture>
 </a>
 

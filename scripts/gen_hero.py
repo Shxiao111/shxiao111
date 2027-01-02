@@ -23,8 +23,7 @@ else:
 # ---- text ----------------------------------------------------------------------------------------
 NAME = "shxiao111"
 GREETING = "hi there, i'm"
-TAGLINE = "code, books, and quiet afternoons"
-PILLS = ["BYR Docs", "computer science", "always reading"]
+TAGLINE = "music, books, and tipsy nights"
 FOOT_LINE = "thanks for stopping by"
 FOOT_SUB = "Shxiao  ·  Amano Tooko"
 CHAPTERS = ["Chapter I · The Story So Far", "Chapter II · Stories Yet Unfolding", "Afterword"]   # " · " splits a title
@@ -195,7 +194,7 @@ TX = 612                          # text column starts just past the picture
 TAG_SIZE, FOOT_SIZE = 42, 38      # Caveat runs small; this matches the letter height of the old 33/30px serif
 SIG_SIZE = 30                     # the signature under the last page's line
 # github shows these 1200px pages about 850px wide, so print below ~15px lands under 11px on screen
-OVER_SIZE, PILL_SIZE = 16, 15     # the greeting above the name; the pills below the tagline
+OVER_SIZE = 16                    # the greeting above the name
 
 # hero intro, played once per page load: type the greeting, then the name, then hand-write the tagline
 TYPE_START = .5                   # s before the first keystroke
@@ -206,10 +205,9 @@ WRITE_SPEED = 230                 # px of handwriting per second
 BASE_CSS = """
 .over{font-family:'JetBrains Mono',monospace;font-weight:500;font-size:%dpx;letter-spacing:2.5px}
 .name{font-family:'Outfit',sans-serif;font-weight:800;font-size:92px;letter-spacing:-2px}
-.pill{font-family:'JetBrains Mono',monospace;font-weight:500;font-size:%dpx}
 .foot-en{font-family:'Caveat',cursive;font-weight:600;font-size:%dpx}
 .sig{font-family:'Caveat',cursive;font-weight:600;font-size:%dpx}
-""" % (OVER_SIZE, PILL_SIZE, FOOT_SIZE, SIG_SIZE) + CALM
+""" % (OVER_SIZE, FOOT_SIZE, SIG_SIZE) + CALM
 
 GRAIN = ('<filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" '
          'baseFrequency="0.85" numOctaves="2" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter>')
@@ -255,23 +253,6 @@ def sparkles(p):
             f'<animateTransform attributeName="transform" type="scale" values="0.7;1.15;0.7" dur="{dur}s" begin="{beg}s" repeatCount="indefinite"/>'
             f'</path></g>')
     return '<g class="mo">' + "\n".join(out) + "</g>"
-
-def pills(p, x0=TX, y0=326, appear=None):
-    """`appear`: fade the pills in one after another from this time (s); they stay visible without SMIL."""
-    out = []; x = x0
-    for i, t in enumerate(PILLS):
-        w = width("jbmono", t, PILL_SIZE) + 28
-        fade = ("" if appear is None else
-                f'<set attributeName="opacity" to="0" begin="0s" fill="freeze"/>'
-                f'<animate attributeName="opacity" from="0" to="1" begin="{appear + i * .15:.2f}s" dur=".5s" fill="freeze"/>')
-        out.append(
-            f'<g>{fade}<rect x="{x:.1f}" y="{y0}" width="{w:.1f}" height="28" rx="14" fill="{p["pillFill"]}" fill-opacity="{p["pillFillO"]}" '
-            f'stroke="{p["pillStroke"]}" stroke-opacity=".75" stroke-width="1"/>'
-            f'<text x="{x+14:.1f}" y="{y0+19.5}" class="pill" fill="{p["pillText"]}">{t}</text></g>')
-        x += w + 10
-    if x - 10 > W - 52:           # stay clear of the binder holes on the right edge
-        raise SystemExit(f"pills overflow the banner by {x - 10 - (W - 52):.0f}px; shorten PILLS")
-    return "\n".join(out)
 
 def keystrokes(text, key, size, spacing, start, seed):
     """(time, advance so far) for each character, typed at a slightly uneven pace."""
@@ -333,23 +314,26 @@ def hero(theme):
     greet_w = width("jbmono", GREETING, OVER_SIZE, letter_spacing=2.5)
     # cursor: a thin bar on the greeting line, then the tall bar that follows the name and blinks once done;
     # its base attributes are the final resting place after the name
-    cur = ('<set attributeName="x" to="{x}" begin="0s" fill="freeze"/><set attributeName="y" to="104" begin="0s" fill="freeze"/>'
-           '<set attributeName="width" to="3" begin="0s" fill="freeze"/><set attributeName="height" to="17" begin="0s" fill="freeze"/>').format(x=TX)
+    dy = 38                       # vertically centre the 3-line stack inside H=480 now that there are no pills
+    cur = ('<set attributeName="x" to="{x}" begin="0s" fill="freeze"/><set attributeName="y" to="{y}" begin="0s" fill="freeze"/>'
+           '<set attributeName="width" to="3" begin="0s" fill="freeze"/><set attributeName="height" to="17" begin="0s" fill="freeze"/>').format(x=TX, y=104 + dy)
     cur += "".join(f'<set attributeName="x" to="{TX + w + 1:.1f}" begin="{t:.2f}s" fill="freeze"/>' for t, w in greet)
     hop = name_start - LINE_PAUSE / 2
-    cur += (f'<set attributeName="x" to="{TX}" begin="{hop:.2f}s" fill="freeze"/><set attributeName="y" to="160" begin="{hop:.2f}s" fill="freeze"/>'
+    cur += (f'<set attributeName="x" to="{TX}" begin="{hop:.2f}s" fill="freeze"/><set attributeName="y" to="{160 + dy}" begin="{hop:.2f}s" fill="freeze"/>'
             f'<set attributeName="width" to="7" begin="{hop:.2f}s" fill="freeze"/><set attributeName="height" to="64" begin="{hop:.2f}s" fill="freeze"/>')
     cur += "".join(f'<set attributeName="x" to="{TX + w + 12:.1f}" begin="{t:.2f}s" fill="freeze"/>' for t, w in typed)
     cur += f'<animate attributeName="opacity" values="1;1;0;0" keyTimes="0;.5;.5;1" dur="1.1s" begin="{name_end + .15:.2f}s" repeatCount="indefinite"/>'
     # halo: the big glow spills in from the girl's window at the edge of the picture, two smaller ones further out
     sun_defs, sun = halo("sunH", [(640, 140, 280, True), (1030, 380, 140, False), (900, 60, 90, False)], theme == "dark")
-    clips = (reveal("typeGreet", TX, 96, 30, greet_w, greet, 4, 0)
-             + reveal("typeName", TX, 128, 120, name_w, typed, 10, 0)
-             + reveal("typeGlow", TX, 70, 220, name_w, typed, 60, 12))
+    clips = (reveal("typeGreet", TX, 96 + dy, 30, greet_w, greet, 4, 0)
+             + reveal("typeName", TX, 128 + dy, 120, name_w, typed, 10, 0)
+             + reveal("typeGlow", TX, 70 + dy, 220, name_w, typed, 60, 12))
     write_start = name_end + WRITE_PAUSE
-    write_end = write_start + width("caveat", TAGLINE, TAG_SIZE) / WRITE_SPEED + .4
-    if TX + width("caveat", TAGLINE, TAG_SIZE) > W - 52:
-        raise SystemExit(f"TAGLINE is too wide for the banner ({width('caveat', TAGLINE, TAG_SIZE):.0f}px)")
+    tag_w = width("caveat", TAGLINE, TAG_SIZE)
+    write_end = write_start + tag_w / WRITE_SPEED + .4
+    rule_w = round(tag_w * .62)
+    if TX + tag_w > W - 52:
+        raise SystemExit(f"TAGLINE is too wide for the banner ({tag_w:.0f}px)")
     if cursor_x + 7 > W - 52:
         raise SystemExit(f"NAME is too wide for the banner ({name_w:.0f}px)")
     label = esc(f"{NAME} — {TAGLINE}")
@@ -363,6 +347,9 @@ def hero(theme):
 </linearGradient>
 <linearGradient id="nameGrad" x1="0" y1="0" x2="1" y2="0">
   <stop offset="0" stop-color="{p['name0']}"/><stop offset=".6" stop-color="{p['name1']}"/><stop offset="1" stop-color="{p['name2']}"/>
+</linearGradient>
+<linearGradient id="tagRule" x1="0" y1="0" x2="1" y2="0">
+  <stop offset="0" stop-color="{p['cursor']}" stop-opacity=".7"/><stop offset="1" stop-color="{p['cursor']}" stop-opacity="0"/>
 </linearGradient>
 <linearGradient id="fadeH" gradientUnits="userSpaceOnUse" x1="{HERO_FADE[0]}" y1="0" x2="{HERO_FADE[1]}" y2="0">
 {FADE_OUT}
@@ -393,12 +380,12 @@ def hero(theme):
 {dust(p, W, H, k=1 if theme == "dark" else 2)}
 {sparkles(p)}
 <rect width="{W}" height="{H}" filter="url(#grain)" opacity="{p['grainO']}"/>
-<text x="{TX}" y="118" class="over" fill="{p['over']}" clip-path="url(#typeGreet)">{GREETING}</text>
-<g clip-path="url(#typeGlow)"><text x="{TX}" y="222" class="name" fill="{p['nameGlow']}" opacity="{p['glowO']}" filter="url(#blur18)">{NAME}</text></g>
-<text x="{TX}" y="222" class="name" fill="url(#nameGrad)" clip-path="url(#typeName)">{NAME}</text>
-<rect class="mo" x="{cursor_x:.1f}" y="160" width="7" height="64" rx="2" fill="{p['cursor']}">{cur}</rect>
-{handwriting(TAGLINE, TX, 282, TAG_SIZE, p['tag'], write_start)}
-{pills(p, appear=write_end)}
+<text x="{TX}" y="{118 + dy}" class="over" fill="{p['over']}" clip-path="url(#typeGreet)">{GREETING}</text>
+<g clip-path="url(#typeGlow)"><text x="{TX}" y="{222 + dy}" class="name" fill="{p['nameGlow']}" opacity="{p['glowO']}" filter="url(#blur18)">{NAME}</text></g>
+<text x="{TX}" y="{222 + dy}" class="name" fill="url(#nameGrad)" clip-path="url(#typeName)">{NAME}</text>
+<rect class="mo" x="{cursor_x:.1f}" y="{160 + dy}" width="7" height="64" rx="2" fill="{p['cursor']}">{cur}</rect>
+{handwriting(TAGLINE, TX, 282 + dy, TAG_SIZE, p['tag'], write_start)}
+<rect x="{TX}" y="{308 + dy}" width="{rule_w}" height="1.5" rx=".75" fill="url(#tagRule)"><set attributeName="width" to="0" begin="0s" fill="freeze"/><animate attributeName="width" from="0" to="{rule_w}" begin="{write_end - .25:.2f}s" dur=".7s" calcMode="spline" keySplines="{EASE}" fill="freeze"/></rect>
 <rect x="1" y="1" width="{W-2}" height="{H-2}" rx="27" fill="none" stroke="{p['border']}" stroke-opacity="{p['borderO']}" stroke-width="1.5"/>
 </g>
 </svg>
