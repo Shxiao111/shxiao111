@@ -46,12 +46,12 @@ EDITION = os.environ.get("GITHUB_RUN_NUMBER")   # the workflow's run counter, th
 TOKEN = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
 
 # ---- the preface: the left page of the book card, beside the contents -----------------------------
-PREFACE = [                      # (icon, text): icons are "cap", "books" or "blossom"; \n breaks the line
+PREFACE = [                      # (icon, text): icons are "cap", "bass" or "blossom"; \n breaks the line
     ("cap", "A sophomore in\nComputer Science and Technology"),
-    ("books", "A member of BYR Docs"),
+    ("bass", "A lover of music, spirits,\nand stargazing"),
     ("blossom", "She is Amano Tooko.\nAs you can see, a literary girl."),
 ]
-PREFACE_NAMES = ["BYR Docs", "Amano Tooko"]   # inked in the accent colour
+PREFACE_NAMES = ["Amano Tooko"]   # inked in the accent colour
 OWN_ORGS = ["shxiao-archive"]   # personal organisations whose public repositories count as my own
 # --------------------------------------------------------------------------------------------------
 
@@ -1143,9 +1143,12 @@ def preface_icon(kind, p):
         return (f'<g {line}><path d="M0,-6.5 L10,-2.5 L0,1.5 L-10,-2.5 Z" fill="{p["accent"]}" fill-opacity=".25"/>'
                 f'<path d="M-5.5,-.3 V4 Q0,7.5 5.5,4 V-.3"/><path d="M10,-2.5 V4.5"/></g>'
                 f'<circle cx="10" cy="5.6" r="1.5" fill="{p["accent"]}"/>')
-    if kind == "books":       # two standing, one leaning
-        return (f'<g {line}><rect x="-8" y="-6.5" width="4.4" height="13" rx=".8"/><rect x="-2.6" y="-4.5" width="4.4" height="11" rx=".8"/>'
-                f'<rect x="2.6" y="-6.5" width="4.4" height="13" rx=".8" transform="rotate(14 7 6.5)"/><path d="M-9.5,6.5 H10.5"/></g>')
+    if kind == "bass":        # bass clef (F clef)
+        return (f'<circle cx="-4.2" cy="-2.8" r="2.0" fill="{p["accent"]}"/>'
+                f'<path d="M-5.7,-2.6 C-6.3,-6.9 -2.1,-8.3 1.2,-6.8 C4.3,-5.3 4.3,-0.4 1.1,3.5 C-1.0,6.0 -3.6,7.4 -6.4,8.2" '
+                f'fill="none" stroke="{p["accent"]}" stroke-width="1.9" stroke-linecap="round"/>'
+                f'<circle cx="6.2" cy="-4.8" r="1.2" fill="{p["accent"]}"/>'
+                f'<circle cx="6.2" cy="-0.8" r="1.2" fill="{p["accent"]}"/>')
     petals = "".join(f'<path d="{BLOSSOM_PETAL}" transform="rotate({a})"/>' for a in range(0, 360, 72))
     return f'<g fill="{p["blossom"]}">{petals}</g><circle r="1.7" fill="{p["accent"]}"/>'   # cherry blossom
 
